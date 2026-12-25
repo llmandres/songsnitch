@@ -77,3 +77,7 @@ Audio never leaves your computer. SongSnitch turns a few seconds of sound into a
 ## Credits
 
 Built with [ShazamIO](https://github.com/shazamio/ShazamIO), [SoundCard](https://github.com/bastibe/SoundCard), [pywebview](https://github.com/r0x0r/pywebview) and [pystray](https://github.com/moses-palmer/pystray). SongSnitch is an unofficial project and isn't affiliated with Shazam or Apple.
+
+## License
+
+[MIT](LICENSE)
