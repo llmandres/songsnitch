@@ -1,3 +1,5 @@
+import shutil
+
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 analysis = Analysis(
@@ -18,3 +20,6 @@ executable = EXE(
     console=False,
 )
 COLLECT(executable, analysis.binaries, analysis.datas, name="SongSnitch")
+
+# .NET only reads this file from next to the executable
+shutil.copy("SongSnitch.exe.config", f"{DISTPATH}/SongSnitch")
