@@ -1,6 +1,7 @@
 const DEFAULT_COLOURS = { bg: '#dde5dc', ink: '#13201a', accent: '#d8401f', on: '#ffffff' };
 const BAND_COUNT = 32;
 const POLL_INTERVAL = 70;
+const FRAME_INTERVAL = 33;
 
 const SCREENS = {
   idle: ['Play something', 'Any app works: a video, a game, a stream. Press the button while it plays, or just after.'],
@@ -23,6 +24,7 @@ const bars = new Array(BAND_COUNT).fill(0);
 let levels = bars.slice();
 let revision = -1;
 let currentSong = null;
+let lastFrame = 0;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -123,7 +125,11 @@ async function poll() {
   setTimeout(poll, POLL_INTERVAL);
 }
 
-function drawSpectrum() {
+function drawSpectrum(time = 0) {
+  requestAnimationFrame(drawSpectrum);
+  if (time - lastFrame < FRAME_INTERVAL - 4) return;
+  lastFrame = time;
+
   const canvas = $('spectrum');
   const scale = window.devicePixelRatio;
   const width = Math.round(canvas.clientWidth * scale);
@@ -143,12 +149,11 @@ function drawSpectrum() {
   context.clearRect(0, 0, width, height);
   context.fillStyle = styles.getPropertyValue(hasCover ? '--bg' : '--accent');
   for (let i = 0; i < BAND_COUNT; i++) {
-    const speed = levels[i] > bars[i] ? 0.45 : 0.14;
+    const speed = levels[i] > bars[i] ? 0.7 : 0.26;
     bars[i] += (levels[i] - bars[i]) * speed;
     const barHeight = Math.max(4 * scale, bars[i] * maxHeight);
     context.fillRect(i * (barWidth + gap), height - barHeight, barWidth, barHeight);
   }
-  requestAnimationFrame(drawSpectrum);
 }
 
 async function copyName() {
