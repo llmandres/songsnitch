@@ -1,0 +1,169 @@
+const DEFAULT_COLOURS = { bg: '#dde5dc', ink: '#13201a', accent: '#d8401f', on: '#ffffff' };
+const BAND_COUNT = 32;
+const POLL_INTERVAL = 70;
+
+const SCREENS = {
+  idle: ['Play something', 'Any app works: a video, a game, a stream. Press the button while it plays, or just after.'],
+  listening: ['Listening…', 'Matching the last few seconds. Keep the music going.'],
+  silent: ['No sound yet', 'Nothing is playing on this PC right now. Start the song, then try again.'],
+  nomatch: ['No match', 'Try again at a part with less talking over the music.'],
+  busy: ['Shazam is busy', 'It limits how many songs you can look up in a row. Wait a minute, then try again.'],
+  offline: ['Can’t reach Shazam', 'Check your internet connection, then try again.'],
+};
+
+const BUTTON_LABELS = {
+  idle: 'Name this song',
+  listening: 'Listening…',
+  found: 'Name the next song',
+};
+
+const $ = (id) => document.getElementById(id);
+const bars = new Array(BAND_COUNT).fill(0);
+
+let levels = bars.slice();
+let revision = -1;
+let currentSong = null;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function applyColours(colours = DEFAULT_COLOURS) {
+  for (const name of Object.keys(DEFAULT_COLOURS)) {
+    document.documentElement.style.setProperty(`--${name}`, colours[name]);
+  }
+}
+
+function showSong(song) {
+  $('title').textContent = song.title;
+  $('artist').textContent = song.artist;
+  $('message').textContent = song.altered
+    ? 'This version is sped up, slowed down or pitched, so check it’s the right one.'
+    : '';
+
+  const facts = {
+    From: (song.from || []).join(', '),
+    Album: song.album,
+    Year: song.year,
+    Genre: song.genre,
+    Label: song.label,
+    'Heard in': song.heard_in,
+  };
+  $('facts').replaceChildren(
+    ...Object.entries(facts)
+      .filter(([, value]) => value)
+      .flatMap(([name, value]) => [element('dt', name), element('dd', value)]),
+  );
+  if (song.art) $('cover').src = song.art;
+}
+
+function showMessage(status, note) {
+  const [title, message] = SCREENS[status];
+  $('title').textContent = title;
+  $('message').textContent = message;
+  if (note) $('message').textContent = status === 'nomatch' ? `${note}. ${message}` : note;
+  $('facts').replaceChildren();
+}
+
+function historyItem(song) {
+  const open = element('button', '', 'song');
+  open.append(element('b', song.title), element('span', song.artist));
+  open.onclick = () => {
+    pywebview.api.show(song.key);
+    $('content').scrollTo({ top: 0 });
+  };
+
+  const remove = element('button', '×', 'remove');
+  remove.setAttribute('aria-label', `Remove ${song.title}`);
+  remove.onclick = () => pywebview.api.forget(song.key);
+
+  const item = element('li', '');
+  item.append(open, remove);
+  return item;
+}
+
+function render({ status, note }, song, history) {
+  const found = status === 'found';
+  currentSong = found ? song : null;
+  if (found) showSong(song);
+  else showMessage(status, note);
+
+  $('cover').classList.toggle('visible', found && Boolean(song.art));
+  $('artist').hidden = !found;
+  $('links').hidden = !found;
+  $('message').hidden = !$('message').textContent;
+  $('identify').textContent = BUTTON_LABELS[status] || 'Try again';
+  $('identify').disabled = status === 'listening';
+  if (status !== 'listening') applyColours(found ? song.colours : undefined);
+
+  const earlier = history.filter((entry) => !found || entry.key !== song.key);
+  $('history').hidden = earlier.length === 0;
+  $('songs').replaceChildren(...earlier.map(historyItem));
+}
+
+async function poll() {
+  try {
+    const state = await pywebview.api.poll();
+    levels = state.levels;
+    if (state.revision !== revision) {
+      const { song, history } = await pywebview.api.details();
+      revision = state.revision;
+      $('auto').checked = state.auto;
+      render(state, song, history);
+    }
+    if (state.error && state.status === 'idle') {
+      $('message').textContent = `Can’t listen to your speakers: ${state.error}`;
+    }
+  } catch (error) {
+    console.error(error);
+  }
+  setTimeout(poll, POLL_INTERVAL);
+}
+
+function drawSpectrum() {
+  const canvas = $('spectrum');
+  const scale = window.devicePixelRatio;
+  const width = Math.round(canvas.clientWidth * scale);
+  const height = Math.round(canvas.clientHeight * scale);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+
+  const hasCover = $('cover').classList.contains('visible');
+  const maxHeight = height * (hasCover ? 0.3 : 0.86);
+  const gap = 3 * scale;
+  const barWidth = (width + gap) / BAND_COUNT - gap;
+
+  const context = canvas.getContext('2d');
+  const styles = getComputedStyle(document.documentElement);
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = styles.getPropertyValue(hasCover ? '--bg' : '--accent');
+  for (let i = 0; i < BAND_COUNT; i++) {
+    const speed = levels[i] > bars[i] ? 0.45 : 0.14;
+    bars[i] += (levels[i] - bars[i]) * speed;
+    const barHeight = Math.max(4 * scale, bars[i] * maxHeight);
+    context.fillRect(i * (barWidth + gap), height - barHeight, barWidth, barHeight);
+  }
+  requestAnimationFrame(drawSpectrum);
+}
+
+async function copyName() {
+  await navigator.clipboard.writeText(`${currentSong.title} - ${currentSong.artist}`);
+  $('copy').textContent = 'Copied';
+  setTimeout(() => { $('copy').textContent = 'Copy name'; }, 1400);
+}
+
+$('identify').onclick = () => pywebview.api.listen();
+$('auto').onchange = (event) => pywebview.api.set_auto(event.target.checked);
+$('copy').onclick = copyName;
+for (const button of document.querySelectorAll('[data-service]')) {
+  button.onclick = () => pywebview.api.open(button.dataset.service);
+}
+
+showMessage('idle');
+drawSpectrum();
+window.addEventListener('pywebviewready', poll);

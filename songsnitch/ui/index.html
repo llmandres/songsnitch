@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>SongSnitch</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="content">
+    <div class="stage">
+      <img id="cover" alt="">
+      <canvas id="spectrum" aria-hidden="true"></canvas>
+    </div>
+    <div class="details">
+      <div aria-live="polite">
+        <h1 id="title">Play something</h1>
+        <p id="artist" class="artist" hidden></p>
+        <p id="message" class="message"></p>
+      </div>
+      <dl id="facts"></dl>
+      <div id="links" class="links" hidden>
+        <button data-service="spotify">Spotify</button>
+        <button data-service="youtube">YouTube</button>
+        <button data-service="shazam">Shazam</button>
+        <button id="copy">Copy name</button>
+      </div>
+      <section id="history" hidden>
+        <h2>Caught earlier</h2>
+        <ul id="songs"></ul>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <button id="identify">Name this song</button>
+    <label class="auto">
+      <span>Keep naming songs as they play</span>
+      <input type="checkbox" role="switch" id="auto">
+    </label>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
