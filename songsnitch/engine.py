@@ -12,12 +12,19 @@ from songsnitch.links import open_song
 from songsnitch.media import MediaSessions, describe_source, find_source, is_music_player
 from songsnitch.origins import find_origins
 
-MAX_ATTEMPTS = 4
-RETRY_DELAYS = (2, 3, 5, 8, 10)
-AUTO_INTERVAL = 25
+# Shazam answers about three lookups a minute, then refuses until the minute is over
+MAX_ATTEMPTS = 2
+ATTEMPT_INTERVAL = 7
+RETRY_INTERVAL = 12
+MAX_WAIT = 90
+AUTO_INTERVAL = 30
 MAX_BACKOFF = 600
 
 log = logging.getLogger("songsnitch")
+
+
+class Restarted(Exception):
+    """The user asked for a new song while the last one was still waiting."""
 
 
 class Engine:
@@ -85,6 +92,10 @@ class Engine:
     def auto(self):
         return self._state["auto"]
 
+    @property
+    def _looking_up(self):
+        return self._state["status"] in ("listening", "waiting")
+
     def set_window_open(self, is_open):
         self._window_open = is_open
         self._refresh_listener()
@@ -94,7 +105,7 @@ class Engine:
         self._lock.acquire()
 
     def _refresh_listener(self):
-        busy = self._requested or self._state["status"] == "listening"
+        busy = self._requested or self._looking_up
         self._listener.set_active(self._window_open or self._state["auto"] or busy)
 
     def _finish(self, status, note=""):
@@ -132,14 +143,16 @@ class Engine:
                         if song:
                             await self._show_match(song)
                         delay, backoff = AUTO_INTERVAL, 30
+                except Restarted:
+                    self._wake.set()
                 except shazam.RateLimited:
-                    if self._state["status"] == "listening":
+                    if self._looking_up:
                         self._finish("busy", await self._session_note())
                     if self._state["auto"]:
                         delay, backoff = backoff, min(backoff * 2, MAX_BACKOFF)
                 except Exception:
                     log.exception("Lookup failed")
-                    if self._state["status"] == "listening":
+                    if self._looking_up:
                         self._finish("offline")
                     delay = 45 if self._state["auto"] else 0
                 self._refresh_listener()
@@ -170,19 +183,25 @@ class Engine:
                 return
             attempts += 1
             if attempts < MAX_ATTEMPTS:
-                await asyncio.sleep(4)
+                self._update(status="listening")
+                await asyncio.sleep(ATTEMPT_INTERVAL)
 
         self._finish("nomatch", await self._session_note())
 
     async def _identify_clip(self, client, wav):
-        """Retry the same clip while Shazam is busy, so it doesn't matter if the song ends."""
-        for delay in RETRY_DELAYS:
+        """Keep the clip until Shazam accepts it, so it doesn't matter if the song ends."""
+        started = time.monotonic()
+        while True:
             try:
                 return await shazam.identify(client, wav)
             except shazam.RateLimited:
-                self._update(note="Shazam is busy, still trying. The song is recorded, so it can end.")
-                await asyncio.sleep(delay)
-        return await shazam.identify(client, wav)
+                if time.monotonic() - started > MAX_WAIT:
+                    raise
+            self._update(status="waiting")
+            await asyncio.to_thread(self._wake.wait, RETRY_INTERVAL)
+            self._wake.clear()
+            if self._requested:
+                raise Restarted
 
     async def _identify_from_player(self):
         """Music apps name their song, so there's no need to ask Shazam."""

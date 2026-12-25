@@ -6,15 +6,17 @@ const FRAME_INTERVAL = 33;
 const SCREENS = {
   idle: ['Play something', 'Any app works: a video, a game, a stream. Press the button while it plays, or just after.'],
   listening: ['Listening…', 'Matching the last few seconds. Keep the music going.'],
+  waiting: ['In line for Shazam', 'It only takes a few songs a minute. This one is recorded, so you can keep scrolling. The answer usually comes within a minute.'],
   silent: ['No sound yet', 'Nothing is playing on this PC right now. Start the song, then try again.'],
   nomatch: ['No match', 'Try again at a part with less talking over the music.'],
-  busy: ['Shazam is busy', 'It’s getting too many requests right now. Wait a minute, then try again.'],
+  busy: ['Shazam isn’t answering', 'It turned down every try for a minute and a half. Give it a few minutes, then try again.'],
   offline: ['Can’t reach Shazam', 'Check your internet connection, then try again.'],
 };
 
 const BUTTON_LABELS = {
   idle: 'Name this song',
   listening: 'Listening…',
+  waiting: 'Name a different song',
   found: 'Name the next song',
 };
 
@@ -72,7 +74,7 @@ function showMessage(status, note) {
   const [title, message] = SCREENS[status];
   $('title').textContent = title;
   $('message').textContent = message;
-  if (note) $('message').textContent = status === 'listening' ? note : `${note}. ${message}`;
+  if (note) $('message').textContent = `${note}. ${message}`;
   $('facts').replaceChildren();
 }
 

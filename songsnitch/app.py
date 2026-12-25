@@ -18,7 +18,7 @@ TRAY_HINT = DATA_DIR / "tray-hint-shown"
 MESSAGES = {
     "silent": "Nothing is playing on this PC right now.",
     "nomatch": "No match. Try again at a part with less talking over the music.",
-    "busy": "Shazam is busy. Wait a minute, then try again.",
+    "busy": "Shazam isn't answering. Give it a few minutes, then try again.",
     "offline": "Can't reach Shazam. Check your internet connection.",
 }
 

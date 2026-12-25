@@ -64,7 +64,7 @@ Audio never leaves your computer. When Spotify or Apple Music is the only thing 
 
 ## Limitations
 
-- Shazam is sometimes too busy to answer. SongSnitch keeps the clip and retries for about half a minute. Songs in Spotify and Apple Music usually don't need Shazam at all.
+- Shazam only answers about three lookups a minute. After that SongSnitch keeps the clip and waits its turn, usually less than a minute. Songs in Spotify and Apple Music usually don't need Shazam at all.
 - Talking or other sounds over the music make a match less likely.
 - The play/pause button appears when SongSnitch can tell which app the song came from and that app supports Windows media controls, like browsers and Spotify. Most games don't.
 - If several apps play sound at once, SongSnitch hears all of them together.
