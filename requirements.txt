@@ -1,0 +1,10 @@
+shazamio==0.9.0
+numpy
+soundcard
+pillow
+pywebview==6.2.1
+winrt-runtime
+winrt-Windows.Media.Control
+winrt-Windows.Foundation
+winrt-Windows.Foundation.Collections
+winrt-Windows.Storage.Streams
