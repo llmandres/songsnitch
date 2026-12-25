@@ -1,20 +1,19 @@
 import asyncio
 import logging
-import os
 import threading
 import time
-import urllib.parse
-import webbrowser
 
 from songsnitch import shazam
 from songsnitch.audio import Listener
+from songsnitch.catalog import find_song
 from songsnitch.covers import add_cover
-from songsnitch.history import History
-from songsnitch.media import MediaSessions, describe_source, find_source
+from songsnitch.history import History, is_same
+from songsnitch.links import open_song
+from songsnitch.media import MediaSessions, describe_source, find_source, is_music_player
 from songsnitch.origins import find_origins
 
 MAX_ATTEMPTS = 4
-MAX_RATE_LIMITS = 3
+RETRY_DELAYS = (2, 3, 5, 8, 10)
 AUTO_INTERVAL = 25
 MAX_BACKOFF = 600
 
@@ -79,18 +78,8 @@ class Engine:
 
     def open(self, service):
         song = self._state["song"]
-        if not song:
-            return
-        query = urllib.parse.quote(f"{song['title']} {song['artist']}")
-        if service == "spotify":
-            try:
-                os.startfile(f"spotify:search:{query}")
-            except OSError:
-                webbrowser.open(f"https://open.spotify.com/search/{query}")
-        elif service == "youtube":
-            webbrowser.open(f"https://www.youtube.com/results?search_query={query}")
-        elif service == "shazam" and song["url"].startswith("https://"):
-            webbrowser.open(song["url"])
+        if song:
+            open_song(song, service)
 
     @property
     def auto(self):
@@ -137,12 +126,17 @@ class Engine:
                         self._requested = False
                         await self._identify_now(client)
                     elif self._state["auto"] and self._listener.heard_seconds() >= 8:
-                        song = await shazam.identify(client, self._listener.wav(10), max_skew=1e-3)
+                        song = await self._identify_from_player()
+                        if not song:
+                            song = await shazam.identify(client, self._listener.wav(10), max_skew=1e-3)
                         if song:
                             await self._show_match(song)
                         delay, backoff = AUTO_INTERVAL, 30
                 except shazam.RateLimited:
-                    delay, backoff = backoff, min(backoff * 2, MAX_BACKOFF)
+                    if self._state["status"] == "listening":
+                        self._finish("busy", await self._session_note())
+                    if self._state["auto"]:
+                        delay, backoff = backoff, min(backoff * 2, MAX_BACKOFF)
                 except Exception:
                     log.exception("Lookup failed")
                     if self._state["status"] == "listening":
@@ -151,8 +145,13 @@ class Engine:
                 self._refresh_listener()
 
     async def _identify_now(self, client):
+        song = await self._identify_from_player()
+        if song:
+            await self._show_match(song)
+            return
+
         started = time.monotonic()
-        attempts = rate_limits = 0
+        attempts = 0
         while attempts < MAX_ATTEMPTS:
             heard = self._listener.heard_seconds()
             if heard < 4:
@@ -165,17 +164,7 @@ class Engine:
                 await asyncio.sleep(0.25)
                 continue
 
-            try:
-                song = await shazam.identify(client, self._listener.wav(heard))
-            except shazam.RateLimited:
-                rate_limits += 1
-                if rate_limits > MAX_RATE_LIMITS:
-                    self._finish("busy")
-                    return
-                self._update(note="Shazam is busy. Trying again in a few seconds.")
-                await asyncio.sleep(3 * rate_limits)
-                continue
-
+            song = await self._identify_clip(client, self._listener.wav(heard))
             if song:
                 await self._show_match(song)
                 return
@@ -183,16 +172,36 @@ class Engine:
             if attempts < MAX_ATTEMPTS:
                 await asyncio.sleep(4)
 
+        self._finish("nomatch", await self._session_note())
+
+    async def _identify_clip(self, client, wav):
+        """Retry the same clip while Shazam is busy, so it doesn't matter if the song ends."""
+        for delay in RETRY_DELAYS:
+            try:
+                return await shazam.identify(client, wav)
+            except shazam.RateLimited:
+                self._update(note="Shazam is busy, still trying. The song is recorded, so it can end.")
+                await asyncio.sleep(delay)
+        return await shazam.identify(client, wav)
+
+    async def _identify_from_player(self):
+        """Music apps name their song, so there's no need to ask Shazam."""
+        sessions = await self._media.playing()
+        if len(sessions) != 1 or not is_music_player(sessions[0]):
+            return None
+        return await asyncio.to_thread(find_song, sessions[0])
+
+    async def _session_note(self):
         sessions = [
             f"{session.app} says: {session.title}" + (f", {session.artist}" if session.artist else "")
             for session in await self._media.playing()
             if session.title
         ]
-        self._finish("nomatch", " · ".join(sessions[:2]))
+        return " · ".join(sessions[:2])
 
     async def _show_match(self, song):
         current = self._state["song"]
-        if current and current["key"] == song["key"] and self._state["status"] == "found":
+        if current and is_same(current, song) and self._state["status"] == "found":
             return
         source = find_source(song, await self._media.playing())
         song["heard_in"] = describe_source(song, source)

@@ -29,6 +29,9 @@ def app_name(app_id):
     return app_id.split("!")[0].removesuffix(".exe")
 
 
+MUSIC_PLAYERS = {"Spotify", "Apple Music"}
+
+
 class Session(NamedTuple):
     app: str
     title: str
@@ -79,6 +82,10 @@ class MediaSessions:
 
     def _playback_info(self, source):
         return source.handle.get_playback_info() if source and source.handle else None
+
+
+def is_music_player(session):
+    return session.app in MUSIC_PLAYERS and bool(session.title and session.artist)
 
 
 def has_title(session, song):

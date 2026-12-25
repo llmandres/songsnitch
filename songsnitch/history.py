@@ -6,6 +6,11 @@ DATA_DIR = Path(os.environ.get("SONGSNITCH_HOME") or Path.home() / ".songsnitch"
 MAX_SONGS = 500
 
 
+def is_same(first, second):
+    names = [(song["title"].casefold(), song["artist"].casefold()) for song in (first, second)]
+    return first["key"] == second["key"] or names[0] == names[1]
+
+
 class History:
     def __init__(self, path=DATA_DIR / "history.json"):
         self.path = path
@@ -19,7 +24,7 @@ class History:
 
     def add(self, song):
         entry = {name: value for name, value in song.items() if name != "art"}
-        others = [saved for saved in self.songs if saved["key"] != song["key"]]
+        others = [saved for saved in self.songs if not is_same(saved, song)]
         self.songs = [entry, *others][:MAX_SONGS]
         self._save()
 

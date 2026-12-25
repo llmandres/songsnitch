@@ -8,7 +8,7 @@ const SCREENS = {
   listening: ['Listening…', 'Matching the last few seconds. Keep the music going.'],
   silent: ['No sound yet', 'Nothing is playing on this PC right now. Start the song, then try again.'],
   nomatch: ['No match', 'Try again at a part with less talking over the music.'],
-  busy: ['Shazam is busy', 'It limits how many songs you can look up in a row. Wait a minute, then try again.'],
+  busy: ['Shazam is busy', 'It’s getting too many requests right now. Wait a minute, then try again.'],
   offline: ['Can’t reach Shazam', 'Check your internet connection, then try again.'],
 };
 
@@ -64,6 +64,7 @@ function showSong(song) {
       .filter(([, value]) => value)
       .flatMap(([name, value]) => [element('dt', name), element('dd', value)]),
   );
+  document.querySelector('[data-service=shazam]').hidden = !song.url;
   if (song.art) $('cover').src = song.art;
 }
 
@@ -71,7 +72,7 @@ function showMessage(status, note) {
   const [title, message] = SCREENS[status];
   $('title').textContent = title;
   $('message').textContent = message;
-  if (note) $('message').textContent = status === 'nomatch' ? `${note}. ${message}` : note;
+  if (note) $('message').textContent = status === 'listening' ? note : `${note}. ${message}`;
   $('facts').replaceChildren();
 }
 
