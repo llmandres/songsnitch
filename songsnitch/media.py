@@ -26,7 +26,15 @@ def app_name(app_id):
     for fragment, name in APP_NAMES.items():
         if fragment in app_id.lower():
             return name
-    return app_id.split("!")[0].removesuffix(".exe")
+    package, _, entry = app_id.partition("!")
+    if entry:
+        return package.split("_")[0].split(".")[-1]
+    return app_id.removesuffix(".exe")
+
+
+def song_title(app, title):
+    """Some apps give their own name or slogan instead of a title."""
+    return "" if title.casefold().startswith(app.casefold()) else title
 
 
 MUSIC_PLAYERS = {"Spotify", "Apple Music"}
@@ -53,8 +61,8 @@ class MediaSessions:
                 if session.get_playback_info().playback_status != PlaybackStatus.PLAYING:
                     continue
                 info = await session.try_get_media_properties_async()
-                app_id = session.source_app_user_model_id
-                sessions.append(Session(app_name(app_id), info.title or "", info.artist or "", session))
+                app = app_name(session.source_app_user_model_id)
+                sessions.append(Session(app, song_title(app, info.title or ""), info.artist or "", session))
         except OSError:
             pass
         return sessions

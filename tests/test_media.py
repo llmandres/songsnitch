@@ -1,6 +1,6 @@
 import unittest
 
-from songsnitch.media import Session, describe_source, find_source
+from songsnitch.media import Session, app_name, describe_source, find_source, song_title
 
 SONG = {"title": "Gurenge (TV Version)"}
 SPOTIFY = Session("Spotify", "Gurenge", "LiSA")
@@ -21,6 +21,15 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(describe_source(SONG, SPOTIFY), "Spotify")
         self.assertEqual(describe_source(SONG, VIDEO), "Microsoft Edge, “Top 10 openings”")
         self.assertEqual(describe_source(SONG, None), "")
+
+    def test_packaged_app_names(self):
+        self.assertEqual(app_name("BytedancePte.Ltd.TikTok_6yccndn6064se!App"), "TikTok")
+        self.assertEqual(app_name("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), "Spotify")
+        self.assertEqual(app_name("Player.exe"), "Player")
+
+    def test_slogans_are_not_titles(self):
+        self.assertEqual(song_title("TikTok", "TikTok - Make Your Day"), "")
+        self.assertEqual(song_title("Chrome", "Gurenge"), "Gurenge")
 
 
 if __name__ == "__main__":
