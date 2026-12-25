@@ -2,6 +2,7 @@ shazamio==0.9.0
 numpy
 soundcard
 pillow
+pystray
 pywebview==6.2.1
 winrt-runtime
 winrt-Windows.Media.Control

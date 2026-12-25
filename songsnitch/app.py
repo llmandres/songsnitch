@@ -1,202 +1,135 @@
-import asyncio
-import ctypes
 import logging
+import multiprocessing
 import os
 import threading
-import time
-import urllib.parse
-import webbrowser
-from pathlib import Path
 
-import webview
+import pystray
+from PIL import Image
 
-from songsnitch import shazam
-from songsnitch.audio import Listener
-from songsnitch.covers import add_cover
-from songsnitch.history import History
+from songsnitch import window
+from songsnitch.engine import Engine
+from songsnitch.history import DATA_DIR
+from songsnitch.instance import SingleInstance
 from songsnitch.limits import apply_limits
-from songsnitch.media import heard_in, now_playing
-from songsnitch.origins import find_origins
 
-UI_DIR = Path(__file__).parent / "ui"
-MAX_ATTEMPTS = 4
-MAX_RATE_LIMITS = 3
-AUTO_INTERVAL = 25
-MAX_BACKOFF = 600
+WINDOW_COMMANDS = {"poll", "details", "listen", "set_auto", "show", "forget", "open"}
+TRAY_HINT = DATA_DIR / "tray-hint-shown"
 
-log = logging.getLogger("songsnitch")
+MESSAGES = {
+    "silent": "Nothing is playing on this PC right now.",
+    "nomatch": "No match. Try again at a part with less talking over the music.",
+    "busy": "Shazam is busy. Wait a minute, then try again.",
+    "offline": "Can't reach Shazam. Check your internet connection.",
+}
 
 
-class Api:
-    """Methods without a leading underscore are callable from the window."""
-
-    def __init__(self):
-        self._listener = Listener()
-        self._history = History()
+class App:
+    def __init__(self, instance):
+        self._instance = instance
+        self._engine = Engine(on_result=self._on_result)
+        self._process = None
+        self._connection = None
+        self._focus = False
+        self._quitting = False
         self._lock = threading.Lock()
-        self._state = {"status": "idle", "song": None, "auto": False, "note": "", "revision": 0}
-        self._wake = threading.Event()
-        self._requested = False
-        threading.Thread(target=lambda: asyncio.run(self._run()), daemon=True).start()
+        self._icon = pystray.Icon(
+            "SongSnitch",
+            Image.open(window.UI_DIR / "icon.ico"),
+            "SongSnitch",
+            pystray.Menu(
+                pystray.MenuItem("Open SongSnitch", self.open_window, default=True),
+                pystray.MenuItem("Name this song", self._engine.listen),
+                pystray.MenuItem(
+                    "Keep naming songs",
+                    lambda: self._engine.set_auto(not self._engine.auto),
+                    checked=lambda item: self._engine.auto,
+                ),
+                pystray.Menu.SEPARATOR,
+                pystray.MenuItem("Quit", self.quit),
+            ),
+        )
 
-    def poll(self):
+    def run(self):
+        threading.Thread(target=self._watch_launches, daemon=True).start()
+        self.open_window()
+        self._icon.run()
+        self._engine.close()
+        # The engine's worker blocks on an event and would keep the interpreter alive
+        os._exit(0)
+
+    def open_window(self):
         with self._lock:
-            state = {name: value for name, value in self._state.items() if name != "song"}
-        return {**state, "levels": self._listener.levels(), "error": self._listener.error}
-
-    def details(self):
-        with self._lock:
-            return {"song": self._state["song"], "history": self._history.songs[:60]}
-
-    def listen(self):
-        self._requested = True
-        self._wake.set()
-
-    def set_auto(self, enabled):
-        self._update(auto=bool(enabled))
-        self._wake.set()
-
-    def show(self, key):
-        saved = self._history.find(key)
-        if saved:
-            song = dict(saved)
-            add_cover(song)
-            self._update(song=song, status="found", note="")
-
-    def forget(self, key):
-        with self._lock:
-            self._history.remove(key)
-            self._state["revision"] += 1
-
-    def open(self, service):
-        song = self._state["song"]
-        if not song:
-            return
-        query = urllib.parse.quote(f"{song['title']} {song['artist']}")
-        if service == "spotify":
-            try:
-                os.startfile(f"spotify:search:{query}")
-            except OSError:
-                webbrowser.open(f"https://open.spotify.com/search/{query}")
-        elif service == "youtube":
-            webbrowser.open(f"https://www.youtube.com/results?search_query={query}")
-        elif service == "shazam" and song["url"].startswith("https://"):
-            webbrowser.open(song["url"])
-
-    def _update(self, **changes):
-        with self._lock:
-            self._state.update(changes)
-            self._state["revision"] += 1
-
-    def _remember(self, song):
-        with self._lock:
-            self._history.add(song)
-            self._state["revision"] += 1
-
-    async def _run(self):
-        delay = 0
-        backoff = 30
-        async with shazam.create_client() as client:
-            while True:
-                timeout = delay or (4 if self._state["auto"] else None)
-                await asyncio.to_thread(self._wake.wait, timeout)
-                self._wake.clear()
-                delay = 0
-                try:
-                    if self._requested:
-                        self._requested = False
-                        await self._identify_now(client)
-                    elif self._state["auto"] and self._listener.heard_seconds() >= 8:
-                        song = await shazam.identify(client, self._listener.wav(10), max_skew=1e-3)
-                        if song:
-                            await self._show_match(song)
-                        delay, backoff = AUTO_INTERVAL, 30
-                except shazam.RateLimited:
-                    delay, backoff = backoff, min(backoff * 2, MAX_BACKOFF)
-                except Exception:
-                    log.exception("Lookup failed")
-                    if self._state["status"] == "listening":
-                        self._update(status="offline")
-                    delay = 45 if self._state["auto"] else 0
-
-    async def _identify_now(self, client):
-        self._update(status="listening", note="")
-        started = time.monotonic()
-        attempts = rate_limits = 0
-        while attempts < MAX_ATTEMPTS:
-            heard = self._listener.heard_seconds()
-            if heard < 4:
-                waited = time.monotonic() - started
-                if waited > 9 and heard < 0.5:
-                    self._update(status="silent")
-                    return
-                if waited > 30:
-                    break
-                await asyncio.sleep(0.25)
-                continue
-
-            try:
-                song = await shazam.identify(client, self._listener.wav(heard))
-            except shazam.RateLimited:
-                rate_limits += 1
-                if rate_limits > MAX_RATE_LIMITS:
-                    self._update(status="busy")
-                    return
-                self._update(note="Shazam is busy. Trying again in a few seconds.")
-                await asyncio.sleep(3 * rate_limits)
-                continue
-
-            if song:
-                await self._show_match(song)
+            if self._process:
+                self._focus = True
                 return
-            attempts += 1
-            if attempts < MAX_ATTEMPTS:
-                await asyncio.sleep(4)
+            self._connection, child = multiprocessing.Pipe()
+            self._process = multiprocessing.Process(target=window.run, args=(child,))
+            self._process.start()
+            child.close()
+            self._engine.set_window_open(True)
+            threading.Thread(target=self._serve_window, daemon=True).start()
 
-        sessions = [
-            f"{app} says: {title}" + (f", {artist}" if artist else "")
-            for app, title, artist in await now_playing()
-            if title
-        ]
-        self._update(status="nomatch", note=" · ".join(sessions[:2]))
+    def quit(self):
+        self._quitting = True
+        process = self._process
+        if process:
+            process.join(4)
+            if process.is_alive():
+                process.terminate()
+        self._icon.stop()
 
-    async def _show_match(self, song):
-        current = self._state["song"]
-        if current and current["key"] == song["key"] and self._state["status"] == "found":
+    def _watch_launches(self):
+        while True:
+            self._instance.wait()
+            self.open_window()
+
+    def _serve_window(self):
+        try:
+            while True:
+                name, args = self._connection.recv()
+                if self._quitting:
+                    self._connection.close()
+                    return
+                if name not in WINDOW_COMMANDS:
+                    raise ValueError(f"Unknown command: {name}")
+                result = getattr(self._engine, name)(*args)
+                if name == "poll":
+                    result["focus"], self._focus = self._focus, False
+                self._connection.send(result)
+                if name == "set_auto":
+                    self._icon.update_menu()
+        except (EOFError, OSError):
+            pass
+        if self._quitting:
             return
-        song["heard_in"] = heard_in(song, await now_playing())
-        song["at"] = time.time()
-        await asyncio.to_thread(add_cover, song)
-        self._update(song=song, status="found", note="")
-        self._remember(song)
+        self._process.join()
+        with self._lock:
+            self._process = None
+            self._engine.set_window_open(False)
+        self._icon.update_menu()
+        self._show_tray_hint()
 
-        origins = await asyncio.to_thread(find_origins, song)
-        if origins:
-            song = {**song, "from": origins}
-            if self._state["song"]["key"] == song["key"]:
-                self._update(song=song)
-            self._remember(song)
+    def _show_tray_hint(self):
+        if not TRAY_HINT.exists():
+            TRAY_HINT.touch()
+            self._icon.notify("Still running down here. Right-click the icon to quit.", "SongSnitch")
+
+    def _on_result(self, status, song):
+        if self._process:
+            return
+        if song:
+            origin = f"\nFrom {', '.join(song['from'])}" if song["from"] else ""
+            self._icon.notify(f"{song['artist']}{origin}", song["title"])
+        else:
+            self._icon.notify(MESSAGES[status], "SongSnitch")
 
 
 def main():
-    logging.basicConfig(level=logging.WARNING)
+    instance = SingleInstance("SongSnitch")
+    if instance.already_running:
+        instance.signal()
+        return
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=DATA_DIR / "songsnitch.log", level=logging.WARNING)
     apply_limits()
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SongSnitch")
-
-    api = Api()
-    webview.create_window(
-        "SongSnitch",
-        str(UI_DIR / "index.html"),
-        js_api=api,
-        width=430,
-        height=780,
-        min_size=(380, 600),
-        background_color="#dde5dc",
-        text_select=True,
-    )
-    webview.start(icon=str(UI_DIR / "icon.ico"))
-
-    # The worker blocks on an event, so a normal interpreter exit would hang.
-    # Taking the lock first lets a history write finish.
-    with api._lock:
-        os._exit(0)
+    App(instance).run()

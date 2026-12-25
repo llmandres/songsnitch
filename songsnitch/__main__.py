@@ -1,3 +1,8 @@
-from songsnitch.app import main
+import multiprocessing
 
-main()
+if __name__ == "__main__":
+    multiprocessing.freeze_support()
+
+    from songsnitch.app import main
+
+    main()

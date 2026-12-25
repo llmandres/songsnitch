@@ -26,8 +26,15 @@ class Listener:
         self.error = ""
         self._chunks = deque()
         self._lock = threading.Lock()
+        self._active = threading.Event()
         self._band_edges = np.geomspace(50, 14000, BAND_COUNT + 1)
         threading.Thread(target=self._run, daemon=True).start()
+
+    def set_active(self, active):
+        if active:
+            self._active.set()
+        else:
+            self._active.clear()
 
     def _run(self):
         # soundcard initialises COM on the thread that imports it
@@ -35,11 +42,15 @@ class Listener:
 
         warnings.filterwarnings("ignore", category=soundcard.SoundcardRuntimeWarning)
         while True:
+            self._active.wait()
             try:
                 self._record(soundcard)
             except Exception as error:
                 self.error = str(error) or type(error).__name__
                 time.sleep(1.5)
+            if not self._active.is_set():
+                with self._lock:
+                    self._chunks.clear()
 
     def _record(self, soundcard):
         speaker = soundcard.default_speaker()
@@ -49,7 +60,7 @@ class Listener:
 
         with loopback.recorder(samplerate=SAMPLE_RATE, blocksize=2048) as recorder:
             last_check = time.monotonic()
-            while True:
+            while self._active.is_set():
                 self._append(recorder.record(numframes=2400))
                 if time.monotonic() - last_check > 2:
                     last_check = time.monotonic()
