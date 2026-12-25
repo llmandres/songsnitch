@@ -10,7 +10,7 @@ SongSnitch listens to your computer's sound output, so it works with anything yo
 
 - Shows the title, artist, album, year, genre and label
 - Finds the movie, show or game a song is known from, when there is one
-- Keeps the last 12 seconds in memory, so you can press the button just after a song ends
+- Only listens from the moment you press the button, so the previous video never gets in the way
 - Lives in the system tray, using about 85 MB of memory while the window is closed
 - Can keep naming songs in the background as they play
 - Tells you which app the song was playing in, and can pause or resume it there

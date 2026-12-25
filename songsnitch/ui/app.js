@@ -4,8 +4,8 @@ const POLL_INTERVAL = 70;
 const FRAME_INTERVAL = 33;
 
 const SCREENS = {
-  idle: ['Play something', 'Any app works: a video, a game, a stream. Press the button while it plays, or just after.'],
-  listening: ['Listening…', 'Matching the last few seconds. Keep the music going.'],
+  idle: ['Play something', 'Any app works: a video, a game, a stream. Press the button while it plays.'],
+  listening: ['Listening…', 'It needs about five seconds. Keep the music going.'],
   waiting: ['In line for Shazam', 'It only takes a few songs a minute. This one is recorded, so you can keep scrolling. The answer usually comes within a minute.'],
   silent: ['No sound yet', 'Nothing is playing on this PC right now. Start the song, then try again.'],
   nomatch: ['No match', 'Try again at a part with less talking over the music.'],
@@ -46,12 +46,11 @@ function applyColours(colours = DEFAULT_COLOURS) {
   }
 }
 
-function showSong(song) {
+function showSong(song, note) {
   $('title').textContent = song.title;
   $('artist').textContent = song.artist;
-  $('message').textContent = song.altered
-    ? 'This version is sped up, slowed down or pitched, so check it’s the right one.'
-    : '';
+  const altered = 'This version is sped up, slowed down or pitched, so check it’s the right one.';
+  $('message').textContent = [note, song.altered ? altered : ''].filter(Boolean).join(' ');
 
   const facts = {
     From: (song.from || []).join(', '),
@@ -98,7 +97,7 @@ function historyItem(song) {
 function render({ status, note }, song, history) {
   const found = status === 'found';
   currentSong = found ? song : null;
-  if (found) showSong(song);
+  if (found) showSong(song, note);
   else showMessage(status, note);
 
   $('cover').classList.toggle('visible', found && Boolean(song.art));

@@ -16,6 +16,7 @@ from songsnitch.origins import find_origins
 MAX_ATTEMPTS = 2
 ATTEMPT_INTERVAL = 7
 RETRY_INTERVAL = 12
+CLIP_SECONDS = 5
 MAX_WAIT = 90
 AUTO_INTERVAL = 30
 MAX_BACKOFF = 600
@@ -166,9 +167,10 @@ class Engine:
         started = time.monotonic()
         attempts = 0
         while attempts < MAX_ATTEMPTS:
-            heard = self._listener.heard_seconds()
-            if heard < 4:
-                waited = time.monotonic() - started
+            # Anything from before the request may belong to another song
+            waited = time.monotonic() - started
+            heard = min(self._listener.heard_seconds(), waited)
+            if heard < CLIP_SECONDS:
                 if waited > 9 and heard < 0.5:
                     self._finish("silent")
                     return
@@ -177,9 +179,12 @@ class Engine:
                 await asyncio.sleep(0.25)
                 continue
 
+            recorded = time.monotonic()
             song = await self._identify_clip(client, self._listener.wav(heard))
             if song:
-                await self._show_match(song)
+                age = round(time.monotonic() - recorded)
+                note = f"This was playing {age} seconds ago, when you pressed the button." if age > 10 else ""
+                await self._show_match(song, note)
                 return
             attempts += 1
             if attempts < MAX_ATTEMPTS:
@@ -218,7 +223,7 @@ class Engine:
         ]
         return " · ".join(sessions[:2])
 
-    async def _show_match(self, song):
+    async def _show_match(self, song, note=""):
         current = self._state["song"]
         if current and is_same(current, song) and self._state["status"] == "found":
             return
@@ -227,7 +232,7 @@ class Engine:
         song["at"] = time.time()
         await asyncio.to_thread(add_cover, song)
         self._source = source
-        self._update(song=song, status="found", note="")
+        self._update(song=song, status="found", note=note)
         self._remember(song)
 
         origins = await asyncio.to_thread(find_origins, song)
