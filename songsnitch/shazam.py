@@ -35,6 +35,15 @@ async def identify(client, wav, max_skew=None):
     return parse_answer(answer)
 
 
+def apple_music_link(track):
+    for option in (track.get("hub") or {}).get("options") or []:
+        for action in option.get("actions") or []:
+            uri = action.get("uri", "")
+            if uri.startswith("https://music.apple.com/"):
+                return uri.split("&")[0]
+    return ""
+
+
 def parse_answer(answer):
     track = answer.get("track")
     if not track:
@@ -58,6 +67,7 @@ def parse_answer(answer):
         "genre": (track.get("genres") or {}).get("primary", ""),
         "cover": images.get("coverarthq") or images.get("coverart") or "",
         "url": track.get("url", ""),
+        "apple_music": apple_music_link(track),
         "altered": skew > ALTERED_SKEW,
         "from": [],
         "heard_in": "",
