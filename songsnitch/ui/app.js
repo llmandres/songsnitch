@@ -5,7 +5,7 @@ const FRAME_INTERVAL = 33;
 
 const SCREENS = {
   idle: ['Play something', 'Any app works: a video, a game, a stream. Press the button while it plays.'],
-  listening: ['Listening…', 'It needs about five seconds. Keep the music going.'],
+  listening: ['Listening…', 'It needs a few seconds. Keep the music going.'],
   waiting: ['In line for Shazam', 'It only takes a few songs a minute. This one is recorded, so you can keep scrolling. The answer usually comes within a minute.'],
   silent: ['No sound yet', 'Nothing is playing on this PC right now. Start the song, then try again.'],
   nomatch: ['No match', 'Try again at a part with less talking over the music.'],

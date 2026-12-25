@@ -12,11 +12,10 @@ from songsnitch.links import open_song
 from songsnitch.media import MediaSessions, describe_source, find_source, is_music_player
 from songsnitch.origins import find_origins
 
-# Shazam answers about three lookups a minute, then refuses until the minute is over
-MAX_ATTEMPTS = 2
-ATTEMPT_INTERVAL = 7
+# Shazam answers about three lookups a minute, then refuses until the minute is over,
+# so try a short clip first and spend one more on a longer clip if that misses
+CLIP_SECONDS = (3, 8)
 RETRY_INTERVAL = 12
-CLIP_SECONDS = 5
 MAX_WAIT = 90
 AUTO_INTERVAL = 30
 MAX_BACKOFF = 600
@@ -166,11 +165,11 @@ class Engine:
 
         started = time.monotonic()
         attempts = 0
-        while attempts < MAX_ATTEMPTS:
+        while attempts < len(CLIP_SECONDS):
             # Anything from before the request may belong to another song
             waited = time.monotonic() - started
             heard = min(self._listener.heard_seconds(), waited)
-            if heard < CLIP_SECONDS:
+            if heard < CLIP_SECONDS[attempts]:
                 if waited > 9 and heard < 0.5:
                     self._finish("silent")
                     return
@@ -187,9 +186,7 @@ class Engine:
                 await self._show_match(song, note)
                 return
             attempts += 1
-            if attempts < MAX_ATTEMPTS:
-                self._update(status="listening")
-                await asyncio.sleep(ATTEMPT_INTERVAL)
+            self._update(status="listening")
 
         self._finish("nomatch", await self._session_note())
 
