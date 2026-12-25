@@ -11,15 +11,15 @@ SongSnitch listens to your computer's sound output, so it works with anything yo
 - Shows the title, artist, album, year, genre and label
 - Finds the movie, show or game a song is known from, when there is one
 - Keeps the last 12 seconds in memory, so you can press the button just after a song ends
-- Lives in the system tray, using about 50 MB of memory while the window is closed
+- Lives in the system tray, using about 85 MB of memory while the window is closed
 - Can keep naming songs in the background as they play
 - Tells you which app the song was playing in, and can pause or resume it there
 - Saves a history of everything it has caught
-- Opens the song in Spotify, YouTube or Shazam
+- Opens the song in Spotify, YouTube, YouTube Music, Apple Music, SoundCloud, Deezer or Shazam
 
 ## Download
 
-Get `SongSnitch-1.1.1-windows-x64.zip` from the [latest release](https://github.com/llmandres/songsnitch/releases/latest), extract it anywhere and run `SongSnitch.exe`. Keep the `_internal` folder next to it.
+Get `SongSnitch-1.2.0-windows-x64.zip` from the [latest release](https://github.com/llmandres/songsnitch/releases/latest), extract it anywhere and run `SongSnitch.exe`. Keep the `_internal` folder next to it.
 
 The app isn't code signed, so Windows SmartScreen may warn you the first time.
 
@@ -60,11 +60,11 @@ To build the executable:
 
 ## Privacy
 
-Audio never leaves your computer. SongSnitch turns a few seconds of sound into a fingerprint and sends that to Shazam. The title and artist of a match are then sent to the iTunes Search API to find where the song is from. History is stored in `.songsnitch` in your user folder.
+Audio never leaves your computer. When Spotify or Apple Music is the only thing playing, SongSnitch reads the song name from it. Otherwise it turns a few seconds of sound into a fingerprint and sends that to Shazam. The title and artist of a match are then sent to the iTunes Search API to find where the song is from. History is stored in `.songsnitch` in your user folder.
 
 ## Limitations
 
-- Shazam limits how many lookups you can make in a short time. If it says it's busy, wait a minute.
+- Shazam is sometimes too busy to answer. SongSnitch keeps the clip and retries for about half a minute. Songs in Spotify and Apple Music usually don't need Shazam at all.
 - Talking or other sounds over the music make a match less likely.
 - The play/pause button appears when SongSnitch can tell which app the song came from and that app supports Windows media controls, like browsers and Spotify. Most games don't.
 - If several apps play sound at once, SongSnitch hears all of them together.
