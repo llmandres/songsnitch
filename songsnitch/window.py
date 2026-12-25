@@ -1,5 +1,6 @@
 """The window runs in its own process, so closing it frees everything it used."""
 import ctypes
+import logging
 import threading
 from pathlib import Path
 
@@ -57,6 +58,15 @@ class Bridge:
 
 
 def run(connection):
+    logging.basicConfig(filename=DATA_DIR / "songsnitch.log", level=logging.WARNING)
+    try:
+        open_window(connection)
+    except Exception:
+        logging.exception("The window failed to open")
+        raise SystemExit(1)
+
+
+def open_window(connection):
     import webview
 
     apply_limits()

@@ -2,6 +2,7 @@ import logging
 import multiprocessing
 import os
 import threading
+import zlib
 
 import pystray
 from PIL import Image
@@ -103,11 +104,15 @@ class App:
         if self._quitting:
             return
         self._process.join()
+        failed = self._process.exitcode != 0
         with self._lock:
             self._process = None
             self._engine.set_window_open(False)
         self._icon.update_menu()
-        self._show_tray_hint()
+        if failed:
+            self._icon.notify("The window couldn't open. See songsnitch.log in your .songsnitch folder.", "SongSnitch")
+        else:
+            self._show_tray_hint()
 
     def _show_tray_hint(self):
         if not TRAY_HINT.exists():
@@ -125,7 +130,7 @@ class App:
 
 
 def main():
-    instance = SingleInstance("SongSnitch")
+    instance = SingleInstance(f"SongSnitch-{zlib.crc32(str(DATA_DIR).encode()):08x}")
     if instance.already_running:
         instance.signal()
         return
