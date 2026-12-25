@@ -19,7 +19,7 @@ SongSnitch listens to your computer's sound output, so it works with anything yo
 
 ## Download
 
-Get `SongSnitch-1.1.0-windows-x64.zip` from the [latest release](https://github.com/llmandres/songsnitch/releases/latest), extract it anywhere and run `SongSnitch.exe`. Keep the `_internal` folder next to it.
+Get `SongSnitch-1.1.1-windows-x64.zip` from the [latest release](https://github.com/llmandres/songsnitch/releases/latest), extract it anywhere and run `SongSnitch.exe`. Keep the `_internal` folder next to it.
 
 The app isn't code signed, so Windows SmartScreen may warn you the first time.
 
