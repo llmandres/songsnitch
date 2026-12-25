@@ -13,7 +13,7 @@ SongSnitch listens to your computer's sound output, so it works with anything yo
 - Keeps the last 12 seconds in memory, so you can press the button just after a song ends
 - Lives in the system tray, using about 50 MB of memory while the window is closed
 - Can keep naming songs in the background as they play
-- Tells you which app the song was playing in
+- Tells you which app the song was playing in, and can pause or resume it there
 - Saves a history of everything it has caught
 - Opens the song in Spotify, YouTube or Shazam
 
@@ -66,6 +66,7 @@ Audio never leaves your computer. SongSnitch turns a few seconds of sound into a
 
 - Shazam limits how many lookups you can make in a short time. If it says it's busy, wait a minute.
 - Talking or other sounds over the music make a match less likely.
+- The play/pause button appears when SongSnitch can tell which app the song came from and that app supports Windows media controls, like browsers and Spotify. Most games don't.
 - If several apps play sound at once, SongSnitch hears all of them together.
 
 ## Tests

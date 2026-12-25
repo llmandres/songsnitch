@@ -12,7 +12,7 @@ from songsnitch.history import DATA_DIR
 from songsnitch.instance import SingleInstance
 from songsnitch.limits import apply_limits
 
-WINDOW_COMMANDS = {"poll", "details", "listen", "set_auto", "show", "forget", "open"}
+WINDOW_COMMANDS = {"poll", "details", "listen", "set_auto", "toggle_playback", "show", "forget", "open"}
 TRAY_HINT = DATA_DIR / "tray-hint-shown"
 
 MESSAGES = {

@@ -18,6 +18,11 @@ const BUTTON_LABELS = {
   found: 'Name the next song',
 };
 
+const PLAYBACK_ICONS = {
+  playing: 'M6 5h4v14H6zM14 5h4v14h-4z',
+  paused: 'M8 5v14l11-7z',
+};
+
 const $ = (id) => document.getElementById(id);
 const bars = new Array(BAND_COUNT).fill(0);
 
@@ -106,6 +111,16 @@ function render({ status, note }, song, history) {
   $('songs').replaceChildren(...earlier.map(historyItem));
 }
 
+function renderPlayback(playback) {
+  const button = $('playback');
+  button.hidden = !currentSong || !playback;
+  if (button.hidden || button.dataset.playback === playback) return;
+  button.dataset.playback = playback;
+  button.title = playback === 'playing' ? 'Pause' : 'Play';
+  button.setAttribute('aria-label', button.title);
+  $('playback-icon').setAttribute('d', PLAYBACK_ICONS[playback]);
+}
+
 async function poll() {
   try {
     const state = await pywebview.api.poll();
@@ -116,6 +131,7 @@ async function poll() {
       $('auto').checked = state.auto;
       render(state, song, history);
     }
+    renderPlayback(state.playback);
     if (state.error && state.status === 'idle') {
       $('message').textContent = `Can’t listen to your speakers: ${state.error}`;
     }
@@ -164,6 +180,7 @@ async function copyName() {
 
 $('identify').onclick = () => pywebview.api.listen();
 $('auto').onchange = (event) => pywebview.api.set_auto(event.target.checked);
+$('playback').onclick = () => pywebview.api.toggle_playback();
 $('copy').onclick = copyName;
 for (const button of document.querySelectorAll('[data-service]')) {
   button.onclick = () => pywebview.api.open(button.dataset.service);

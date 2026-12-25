@@ -10,7 +10,7 @@ from songsnitch import shazam
 from songsnitch.audio import Listener
 from songsnitch.covers import add_cover
 from songsnitch.history import History
-from songsnitch.media import heard_in, now_playing
+from songsnitch.media import MediaSessions, describe_source, find_source
 from songsnitch.origins import find_origins
 
 MAX_ATTEMPTS = 4
@@ -28,6 +28,8 @@ class Engine:
         self._on_result = on_result
         self._listener = Listener()
         self._history = History()
+        self._media = MediaSessions()
+        self._source = None
         self._lock = threading.Lock()
         self._state = {"status": "idle", "song": None, "auto": False, "note": "", "revision": 0}
         self._wake = threading.Event()
@@ -38,7 +40,12 @@ class Engine:
     def poll(self):
         with self._lock:
             state = {name: value for name, value in self._state.items() if name != "song"}
-        return {**state, "levels": self._listener.levels(), "error": self._listener.error}
+        return {
+            **state,
+            "levels": self._listener.levels(),
+            "error": self._listener.error,
+            "playback": self._media.playback(self._source),
+        }
 
     def details(self):
         with self._lock:
@@ -54,11 +61,15 @@ class Engine:
         self._refresh_listener()
         self._wake.set()
 
+    def toggle_playback(self):
+        self._media.toggle(self._source)
+
     def show(self, key):
         saved = self._history.find(key)
         if saved:
             song = dict(saved)
             add_cover(song)
+            self._source = None
             self._update(song=song, status="found", note="")
 
     def forget(self, key):
@@ -173,9 +184,9 @@ class Engine:
                 await asyncio.sleep(4)
 
         sessions = [
-            f"{app} says: {title}" + (f", {artist}" if artist else "")
-            for app, title, artist in await now_playing()
-            if title
+            f"{session.app} says: {session.title}" + (f", {session.artist}" if session.artist else "")
+            for session in await self._media.playing()
+            if session.title
         ]
         self._finish("nomatch", " · ".join(sessions[:2]))
 
@@ -183,9 +194,11 @@ class Engine:
         current = self._state["song"]
         if current and current["key"] == song["key"] and self._state["status"] == "found":
             return
-        song["heard_in"] = heard_in(song, await now_playing())
+        source = find_source(song, await self._media.playing())
+        song["heard_in"] = describe_source(song, source)
         song["at"] = time.time()
         await asyncio.to_thread(add_cover, song)
+        self._source = source
         self._update(song=song, status="found", note="")
         self._remember(song)
 

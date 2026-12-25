@@ -43,6 +43,9 @@ class Bridge:
     def set_auto(self, enabled):
         self._call("set_auto", enabled)
 
+    def toggle_playback(self):
+        self._call("toggle_playback")
+
     def show(self, key):
         self._call("show", key)
 
